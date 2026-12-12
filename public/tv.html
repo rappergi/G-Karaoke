@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>G-Karaoke - Màn Hình TV</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+    html, body { width: 100%; height: 100%; background: #000; overflow: hidden; cursor: none; }
+
+    #videoPlayer {
+      position: fixed; inset: 0; width: 100vw; height: 100vh;
+      object-fit: contain; background: #000;
+    }
+
+    #standby {
+      position: fixed; inset: 0; z-index: 10;
+      background: radial-gradient(circle at center, #0e244d 0%, #030914 100%);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      color: #fff; text-align: center; padding: 24px;
+    }
+    .standby-badge {
+      display: inline-flex; align-items: center; gap: 16px; margin-bottom: 14px;
+    }
+    .standby-icon {
+      width: 72px; height: 72px;
+      filter: drop-shadow(0 6px 20px rgba(0, 212, 255, 0.35));
+    }
+    .standby-logo {
+      font-size: 68px; font-weight: 900; letter-spacing: 3px;
+      background: linear-gradient(135deg, #00e5ff 0%, #38bdf8 45%, #ffb703 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .standby-sub { font-size: 22px; color: #00d4ff; letter-spacing: 2px; font-weight: 700; }
+    .standby-hint { margin-top: 14px; font-size: 18px; color: #94a3b8; }
+
+    .standby-qr-card {
+      margin-top: 32px; background: rgba(13, 28, 56, 0.85);
+      border: 1px solid rgba(0, 212, 255, 0.4); border-radius: 18px;
+      padding: 18px 24px; display: flex; align-items: center; gap: 20px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+    }
+    .standby-qr-box {
+      width: 120px; height: 120px; background: #fff; border-radius: 10px;
+      padding: 6px; display: flex; align-items: center; justify-content: center;
+    }
+    .standby-qr-box svg { width: 100%; height: 100%; display: block; }
+    .standby-qr-text { text-align: left; }
+    .standby-qr-text strong { display: block; font-size: 17px; color: #ffb703; margin-bottom: 6px; }
+    .standby-qr-text span { display: block; font-size: 15px; color: #cbd5e1; }
+    .standby-qr-url { margin-top: 6px; font-size: 18px; font-weight: 800; color: #2ec4b6; }
+
+    #topBanner {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 20;
+      background: linear-gradient(180deg, rgba(0,0,0,0.88), rgba(0,0,0,0));
+      padding: 18px 34px; display: flex; justify-content: space-between; align-items: center;
+      gap: 24px; color: #fff; font-size: 20px; font-weight: 700; text-shadow: 0 2px 6px #000;
+      opacity: 0; transition: opacity 0.4s ease;
+    }
+    #topBanner.visible { opacity: 1; }
+    .banner-now { color: #00d4ff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .banner-next { color: #ffb703; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    #osd {
+      position: fixed; bottom: 60px; left: 50%; transform: translateX(-50%); z-index: 30;
+      background: rgba(6, 14, 30, 0.9); border: 2px solid #00d4ff; color: #fff;
+      padding: 14px 32px; border-radius: 40px; font-size: 24px; font-weight: 800;
+      opacity: 0; transition: opacity 0.25s ease; pointer-events: none; white-space: nowrap;
+      max-width: 90vw; overflow: hidden; text-overflow: ellipsis;
+    }
+    #osd.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <video id="videoPlayer" playsinline></video>
+  <audio id="audioPlayer"></audio>
+
+  <div id="standby">
+    <div class="standby-badge">
+      <img class="standby-icon" src="/favicon.svg" alt="G-Karaoke" />
+      <div class="standby-logo">G-Karaoke</div>
+    </div>
+    <div class="standby-sub">HỆ THỐNG KARAOKE FULL HD</div>
+    <div class="standby-hint">Vui lòng chọn bài hát trên màn hình điều khiển hoặc quét mã QR bên dưới</div>
+
+    <div class="standby-qr-card" id="standbyQrCard" style="display:none;">
+      <div class="standby-qr-box" id="standbyQrBox"></div>
+      <div class="standby-qr-text">
+        <strong>📱 Chọn bài bằng điện thoại</strong>
+        <span>Kết nối cùng Wi-Fi và quét mã QR hoặc truy cập:</span>
+        <div class="standby-qr-url" id="standbyQrUrl"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="topBanner">
+    <div class="banner-now" id="bannerNow"></div>
+    <div class="banner-next" id="bannerNext"></div>
+  </div>
+
+  <div id="osd"></div>
+
+  <script>
+    const videoEl = document.getElementById('videoPlayer');
+    const audioEl = document.getElementById('audioPlayer');
+    let hasSeparateAudio = false;
+    let ws = null;
+    let bannerTimer = null;
+    let osdTimer = null;
+    let currentVol = 0.85;
+    let currentMuted = false;
+    let activeUid = null;
+    let endedSentForUid = null;
+    let lastProgressSentAt = 0;
+    let lastSyncAdjustAt = 0;
+    let waitingTimer = null;
+    let errorTimer = null;
+
+    function sendEnded(reason = 'ended') {
+      if (!activeUid || endedSentForUid === activeUid) return;
+      endedSentForUid = activeUid;
+      sendWS('VIDEO_ENDED', { uid: activeUid, reason });
+    }
+
+    function handleMediaError(sourceLabel) {
+      if (!activeUid || (!videoEl.src && !audioEl.src)) return;
+      if (endedSentForUid === activeUid) return;
+      const errObj = sourceLabel === 'audio' ? audioEl.error : videoEl.error;
+      console.error('Media error:', sourceLabel, errObj?.code, errObj?.message);
+      endedSentForUid = activeUid;
+      clearTimeout(errorTimer);
+      const errUid = activeUid;
+      errorTimer = setTimeout(() => {
+        if (activeUid === errUid) {
+          sendWS('TV_STREAM_ERROR', { uid: errUid, code: errObj?.code || 0 });
+        }
+      }, 1200);
+    }
+
+    function reportProgress(currentTime, duration) {
+      const now = Date.now();
+      if (activeUid && now - lastProgressSentAt >= 900) {
+        lastProgressSentAt = now;
+        sendWS('TV_PROGRESS', {
+          uid: activeUid,
+          currentTime: currentTime || 0,
+          duration: Number.isFinite(duration) && duration > 0 ? duration : 0
+        });
+      }
+    }
+
+    // Khi tach luong HD 1080p: lay AUDIO lam chuan (master clock), VIDEO bam theo AUDIO.
+    // Nho do khi chuyen man hinh / fullscreen tren Windows, am thanh khong bao gio bi keo lui 5s theo keyframe video.
+    audioEl.addEventListener('timeupdate', () => {
+      if (!hasSeparateAudio) return;
+      const now = Date.now();
+      if (!audioEl.paused && !videoEl.paused && !videoEl.seeking && !audioEl.seeking) {
+        const drift = Math.abs(videoEl.currentTime - audioEl.currentTime);
+        if (drift > 0.35 && now - lastSyncAdjustAt > 1200) {
+          lastSyncAdjustAt = now;
+          videoEl.currentTime = audioEl.currentTime;
+        }
+      }
+      const dur = Number.isFinite(audioEl.duration) && audioEl.duration > 0
+        ? audioEl.duration
+        : videoEl.duration;
+      reportProgress(audioEl.currentTime, dur);
+    });
+
+    videoEl.addEventListener('timeupdate', () => {
+      if (!hasSeparateAudio) {
+        reportProgress(videoEl.currentTime, videoEl.duration);
+      }
+    });
+
+    // Chi tam dung audio neu video thuc su dang nghen mang > 450ms (bo qua khuc chuyen GPU man hinh ngan)
+    videoEl.addEventListener('waiting', () => {
+      if (!hasSeparateAudio) return;
+      clearTimeout(waitingTimer);
+      waitingTimer = setTimeout(() => {
+        if (hasSeparateAudio && videoEl.readyState < 3 && !videoEl.paused) {
+          audioEl.pause();
+        }
+      }, 450);
+    });
+
+    function resumeAudioWithVideo() {
+      clearTimeout(waitingTimer);
+      if (hasSeparateAudio && !videoEl.paused && audioEl.paused) {
+        if (Math.abs(videoEl.currentTime - audioEl.currentTime) > 0.4) {
+          videoEl.currentTime = audioEl.currentTime;
+        }
+        audioEl.play().catch(() => {});
+      }
+    }
+
+    videoEl.addEventListener('playing', resumeAudioWithVideo);
+    videoEl.addEventListener('canplay', resumeAudioWithVideo);
+
+    audioEl.addEventListener('ended', () => {
+      if (!hasSeparateAudio) return;
+      videoEl.pause();
+      sendEnded('ended');
+    });
+
+    videoEl.addEventListener('ended', () => {
+      if (hasSeparateAudio) {
+        if (audioEl.ended || (Number.isFinite(audioEl.duration) && audioEl.duration - audioEl.currentTime < 1.5)) {
+          audioEl.pause();
+          sendEnded('ended');
+        }
+        return;
+      }
+      sendEnded('ended');
+    });
+
+    videoEl.addEventListener('error', () => handleMediaError('video'));
+    audioEl.addEventListener('error', () => {
+      if (hasSeparateAudio) handleMediaError('audio');
+    });
+
+    function loadStream(payload) {
+      const { song, videoUrl, audioUrl, currentTime = 0, isPlaying = true, isFallback = false } = payload;
+      if (!song || !videoUrl) return;
+      if (!isFallback && activeUid === song.uid && videoEl.src) return;
+
+      clearTimeout(errorTimer);
+      clearTimeout(waitingTimer);
+      activeUid = song.uid;
+      endedSentForUid = null;
+
+      document.getElementById('standby').style.display = 'none';
+      videoEl.pause();
+      audioEl.pause();
+
+      hasSeparateAudio = Boolean(audioUrl);
+      videoEl.src = videoUrl;
+
+      const startAt = Number.isFinite(currentTime) && currentTime > 0 ? currentTime : 0;
+
+      const startPlayback = () => {
+        if (startAt > 0) {
+          videoEl.currentTime = startAt;
+          if (hasSeparateAudio) {
+            if (audioEl.readyState >= 1) {
+              audioEl.currentTime = startAt;
+            } else {
+              audioEl.addEventListener('loadedmetadata', () => {
+                audioEl.currentTime = startAt;
+              }, { once: true });
+            }
+          }
+        }
+        if (isPlaying !== false) {
+          videoEl.play().then(() => {
+            if (hasSeparateAudio) audioEl.play().catch(() => {});
+          }).catch(() => {});
+        }
+      };
+
+      if (hasSeparateAudio) {
+        videoEl.muted = true;
+        audioEl.src = audioUrl;
+        audioEl.volume = currentVol;
+        audioEl.muted = currentMuted;
+      } else {
+        audioEl.removeAttribute('src');
+        videoEl.muted = currentMuted;
+        videoEl.volume = currentVol;
+      }
+
+      if (startAt > 0) {
+        videoEl.addEventListener('loadedmetadata', startPlayback, { once: true });
+      } else {
+        startPlayback();
+      }
+    }
+
+    function stopPlayback() {
+      clearTimeout(errorTimer);
+      clearTimeout(waitingTimer);
+      activeUid = null;
+      endedSentForUid = null;
+      hasSeparateAudio = false;
+      videoEl.pause();
+      audioEl.pause();
+      videoEl.removeAttribute('src');
+      audioEl.removeAttribute('src');
+      videoEl.load();
+      audioEl.load();
+      document.getElementById('standby').style.display = 'flex';
+    }
+
+    function applyVolume(vol, isMuted) {
+      currentVol = Math.max(0, Math.min(1, vol / 100));
+      currentMuted = isMuted;
+      if (hasSeparateAudio) {
+        videoEl.muted = true;
+        audioEl.volume = currentVol;
+        audioEl.muted = currentMuted;
+      } else {
+        videoEl.volume = currentVol;
+        videoEl.muted = currentMuted;
+      }
+    }
+
+    function connectWS() {
+      const wsProtocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(`${wsProtocol}//${location.host}`);
+
+      ws.onopen = () => {
+        sendWS('REGISTER_TV');
+      };
+
+      ws.onmessage = (event) => {
+        let msg;
+        try {
+          msg = JSON.parse(event.data);
+        } catch {
+          return;
+        }
+        const { type, payload = {}, state } = msg;
+
+        if (state) updateBanner(state);
+
+        switch (type) {
+          case 'SYNC_STATE':
+            if (state) applyVolume(state.volume, state.isMuted);
+            break;
+
+          case 'LOAD_STREAM':
+            loadStream(payload);
+            showBannerTemporarily(10000);
+            break;
+
+          case 'STOP_VIDEO':
+            stopPlayback();
+            break;
+
+          case 'PLAY_VIDEO':
+            videoEl.play().catch(() => {});
+            if (hasSeparateAudio) audioEl.play().catch(() => {});
+            break;
+
+          case 'PAUSE_VIDEO':
+            videoEl.pause();
+            if (hasSeparateAudio) audioEl.pause();
+            break;
+
+          case 'REPLAY_VIDEO':
+            endedSentForUid = null;
+            videoEl.currentTime = 0;
+            if (hasSeparateAudio) audioEl.currentTime = 0;
+            videoEl.play().catch(() => {});
+            if (hasSeparateAudio) audioEl.play().catch(() => {});
+            break;
+
+          case 'SEEK_VIDEO': {
+            const t = Number(payload.time);
+            if (Number.isFinite(t) && t >= 0) {
+              videoEl.currentTime = t;
+              if (hasSeparateAudio) audioEl.currentTime = t;
+            }
+            break;
+          }
+
+          case 'APPLY_VOLUME':
+            applyVolume(payload.volume, payload.isMuted);
+            break;
+
+          case 'OSD':
+            showOSD(payload.text);
+            showBannerTemporarily(6000);
+            break;
+        }
+      };
+
+      ws.onclose = () => setTimeout(connectWS, 1500);
+    }
+
+    function sendWS(type, payload = {}) {
+      if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type, payload }));
+    }
+
+    function updateBanner(state) {
+      const nowEl = document.getElementById('bannerNow');
+      const nextEl = document.getElementById('bannerNext');
+      nowEl.textContent = state.currentSong ? `♪ Đang hát: ${state.currentSong.title}` : '';
+      nextEl.textContent = state.queue.length > 0
+        ? `Tiếp theo: ${state.queue[0].title}`
+        : 'Chưa có bài kế tiếp';
+    }
+
+    function showBannerTemporarily(ms) {
+      const el = document.getElementById('topBanner');
+      el.classList.add('visible');
+      clearTimeout(bannerTimer);
+      bannerTimer = setTimeout(() => el.classList.remove('visible'), ms);
+    }
+
+    function showOSD(text) {
+      const el = document.getElementById('osd');
+      el.textContent = text;
+      el.classList.add('show');
+      clearTimeout(osdTimer);
+      osdTimer = setTimeout(() => el.classList.remove('show'), 2500);
+    }
+
+    fetch('/api/info')
+      .then((r) => r.json())
+      .then((info) => {
+        if (info.qrSvg && info.lanUrl) {
+          document.getElementById('standbyQrBox').innerHTML = info.qrSvg;
+          document.getElementById('standbyQrUrl').textContent = info.lanUrl;
+          document.getElementById('standbyQrCard').style.display = 'flex';
+        }
+      })
+      .catch(() => {});
+
+    connectWS();
+  </script>
+</body>
+</html>

@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>G-Karaoke - Chọn Bài Karaoke</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/css/controller.css" />
+</head>
+<body class="guest-mode guest-locked">
+  <!-- HEADER -->
+  <div class="header">
+    <div class="brand">
+      <img class="brand-icon" src="/favicon.svg" alt="G-Karaoke" />
+      <div class="brand-logo">G-Karaoke</div>
+    </div>
+
+    <div class="search-box can-pick">
+      <input type="text" id="searchInput" placeholder="Nhập tên bài hát, ca sĩ..." />
+      <button class="btn btn-active" id="karaokeToggle">Karaoke: BẬT</button>
+      <button class="btn btn-cyan" id="searchBtn">🔍 Tìm</button>
+    </div>
+
+    <div class="header-actions">
+      <button class="btn btn-dark" id="qrBtn" onclick="openQrModal()">📱 QR</button>
+      <button class="btn btn-dark pc-only admin-only" onclick="sendAction('TOGGLE_TV_SCREEN')">📺 Đảo TV</button>
+      <button class="btn btn-dark admin-only" onclick="openSettingsModal()">⚙️</button>
+      <button class="btn btn-gold" id="authBtn" onclick="openLoginModal()">🔒 Đăng nhập</button>
+    </div>
+  </div>
+
+  <!-- THONG BAO CHE DO KHACH -->
+  <div class="guest-banner" id="guestBanner">
+    <span id="guestBannerText">Chế độ Khách (Chỉ xem). Đăng nhập Quản trị để chọn bài & điều khiển.</span>
+    <button class="btn btn-gold" style="padding:5px 10px; font-size:12px;" onclick="openLoginModal()">Đăng nhập</button>
+  </div>
+
+  <!-- TAB DIEN THOAI -->
+  <div class="mobile-tabs">
+    <div class="mobile-tab active" id="tabSearch" onclick="switchMobileTab('search')">🔍 Chọn Bài</div>
+    <div class="mobile-tab" id="tabQueue" onclick="switchMobileTab('queue')">🎵 Hàng Chờ (<span id="mobileQueueCount">0</span>)</div>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main">
+    <!-- LEFT: TIM KIEM / LICH SU / YEU THICH -->
+    <div class="left-pane" id="leftPane">
+      <div class="tabs can-pick">
+        <div class="nav-tabs">
+          <button class="nav-tab active" id="leftTabSearch" onclick="switchLeftTab('search')">🔍 Tìm kiếm</button>
+          <button class="nav-tab admin-only" id="leftTabHistory" onclick="switchLeftTab('history')">🕘 Lịch sử (<span id="historyCount">0</span>)</button>
+          <button class="nav-tab admin-only" id="leftTabFavorites" onclick="switchLeftTab('favorites')">❤️ Yêu thích (<span id="favoritesCount">0</span>)</button>
+        </div>
+
+        <div class="quick-tags" id="quickTagsRow">
+          <span class="tag" onclick="quickSearch('nhạc trẻ remix karaoke')">Nhạc Trẻ Remix</span>
+          <span class="tag" onclick="quickSearch('bolero trữ tình karaoke')">Bolero</span>
+          <span class="tag" onclick="quickSearch('song ca nam nữ karaoke')">Song Ca</span>
+          <span class="tag" onclick="quickSearch('nhạc đỏ cách mạng karaoke')">Nhạc Đỏ</span>
+        </div>
+      </div>
+
+      <div class="results-container" id="resultsContainer">
+        <div class="results-header" id="resultsHeader" style="display:none;">
+          <span id="resultsCountText"></span>
+          <button class="btn btn-red admin-only" id="clearHistoryBtn" style="padding:4px 10px; font-size:11px; display:none;" onclick="sendAction('CLEAR_HISTORY')">Xóa lịch sử</button>
+        </div>
+
+        <div class="results-list" id="resultsList">
+          <div style="grid-column: 1/-1; text-align:center; padding:50px 20px; color:var(--muted);">
+            <h3>G-Karaoke Full HD</h3>
+            <p style="margin-top:8px; font-size:14px;">Đăng nhập Quản trị (hoặc bật quyền Khách chọn bài) và nhập tên bài hát để bắt đầu.</p>
+          </div>
+        </div>
+
+        <div class="load-more-wrap" id="loadMoreWrap" style="display:none;">
+          <button class="btn btn-cyan" id="loadMoreBtn" onclick="loadMoreSearchResults()">⬇️ Tải thêm nhiều kết quả hơn</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: HANG CHO -->
+    <div class="right-pane mobile-hidden" id="rightPane">
+      <div class="queue-header">
+        <h3>DANH SÁCH CHỜ (<span id="queueCount">0</span>)</h3>
+        <button class="btn btn-red admin-only" style="padding:5px 10px; font-size:12px;" onclick="sendAction('CLEAR_QUEUE')">Xóa hết</button>
+      </div>
+
+      <div class="now-playing-box">
+        <div class="now-label">● ĐANG PHÁT TRÊN TV</div>
+        <div class="now-title" id="nowPlayingTitle">Chưa có bài hát nào</div>
+        <div class="progress-row">
+          <span class="time-label" id="currentTimeLabel">0:00</span>
+          <input type="range" class="seek-slider" id="seekSlider" min="0" max="100" value="0" disabled />
+          <span class="time-label" id="durationLabel" style="text-align:right;">0:00</span>
+        </div>
+      </div>
+
+      <div class="queue-list" id="queueList"></div>
+    </div>
+  </div>
+
+  <!-- BOTTOM DOCK (ADMIN) -->
+  <div class="dock admin-only">
+    <div class="dock-group">
+      <button class="dock-btn" onclick="sendAction('REPLAY_SONG')"><span>↺</span>Hát Lại</button>
+      <button class="dock-btn primary" id="playPauseBtn" onclick="sendAction('TOGGLE_PLAY')"><span>⏸</span>Dừng</button>
+      <button class="dock-btn danger" onclick="sendAction('NEXT_SONG')"><span>⏭</span>Qua Bài</button>
+    </div>
+
+    <div class="dock-group">
+      <button class="dock-btn" id="muteBtn" style="min-width:52px;" onclick="sendAction('TOGGLE_MUTE')"><span>🔊</span>Tiếng</button>
+      <button class="dock-btn" style="min-width:46px;" onclick="changeVolume(-10)"><span>🔉</span>-10</button>
+      <div class="vol-display" id="volDisplay">85%</div>
+      <button class="dock-btn" style="min-width:46px;" onclick="changeVolume(10)"><span>🔊</span>+10</button>
+    </div>
+
+    <div class="lan-badge" onclick="openQrModal()" title="Bấm để xem mã QR kết nối điện thoại">
+      Chọn bài bằng điện thoại (QR):
+      <strong id="lanUrl">Đang tải...</strong>
+    </div>
+  </div>
+
+  <!-- MODAL DANG NHAP -->
+  <div class="modal-overlay" id="loginModal">
+    <div class="modal-box">
+      <h2>🔒 Đăng Nhập Quản Trị</h2>
+      <p>Đăng nhập để điều khiển toàn bộ hệ thống G-Karaoke.</p>
+      <div class="form-group">
+        <label>Tài khoản</label>
+        <input type="text" id="loginUser" placeholder="Nhập tài khoản..." autocomplete="username" />
+      </div>
+      <div class="form-group">
+        <label>Mật khẩu</label>
+        <input type="password" id="loginPass" placeholder="Nhập mật khẩu..." autocomplete="current-password" />
+      </div>
+      <div class="form-status" id="loginError"></div>
+      <div style="display:flex; gap:8px; justify-content:flex-end;">
+        <button class="btn btn-dark" onclick="closeModal('loginModal')">Hủy</button>
+        <button class="btn btn-gold" onclick="submitLogin()">Đăng nhập</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL QR KET NOI LAN -->
+  <div class="modal-overlay" id="qrModal">
+    <div class="modal-box">
+      <h2>📱 Kết Nối Điện Thoại</h2>
+      <p>Kết nối điện thoại cùng mạng Wi-Fi với máy tính, mở camera quét mã QR hoặc nhập địa chỉ bên dưới:</p>
+      <div class="qr-preview" id="qrPreview"></div>
+      <div class="qr-url-box" id="qrUrlBox">Đang tải...</div>
+      <div id="qrAllIps" style="margin-top:10px; font-size:12px; color:var(--muted);"></div>
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px;">
+        <button class="btn btn-cyan" onclick="copyLanUrl()">📋 Sao chép link</button>
+        <button class="btn btn-dark" onclick="closeModal('qrModal')">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL CAI DAT ADMIN -->
+  <div class="modal-overlay" id="settingsModal">
+    <div class="modal-box" style="max-width:440px;">
+      <h2>⚙️ Cài Đặt G-Karaoke</h2>
+      <p>Quản lý quyền khách chọn bài, card mạng LAN, mật khẩu và cập nhật công cụ tải video.</p>
+
+      <label class="checkbox-row">
+        <input type="checkbox" id="allowGuestCheckbox" />
+        <span>Cho phép Khách (chưa đăng nhập) tìm &amp; thêm bài vào cuối hàng chờ</span>
+      </label>
+
+      <div class="form-group">
+        <label>Địa chỉ IP mạng LAN ưu tiên</label>
+        <select id="preferredIpSelect">
+          <option value="">Tự động chọn IP tốt nhất</option>
+        </select>
+      </div>
+
+      <div style="display:flex; gap:8px; justify-content:space-between; align-items:center;">
+        <button class="btn btn-dark" id="updateYtdlpBtn" onclick="runUpdateYtDlp()">🔄 Cập nhật yt-dlp</button>
+        <button class="btn btn-cyan" onclick="saveGeneralSettings()">💾 Lưu cài đặt</button>
+      </div>
+
+      <hr class="modal-divider" />
+
+      <div class="form-group">
+        <label>Đổi mật khẩu Quản trị</label>
+        <input type="password" id="curPassInput" placeholder="Mật khẩu hiện tại..." style="margin-bottom:8px;" />
+        <input type="password" id="newPassInput" placeholder="Mật khẩu mới (tối thiểu 4 ký tự)..." />
+      </div>
+      <div class="form-status" id="settingsStatus"></div>
+      <div style="display:flex; gap:8px; justify-content:flex-end;">
+        <button class="btn btn-dark" onclick="closeModal('settingsModal')">Đóng</button>
+        <button class="btn btn-gold" onclick="submitPasswordChange()">Đổi mật khẩu</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="/js/controller.js"></script>
+</body>
+</html>
