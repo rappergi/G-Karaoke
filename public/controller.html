@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>G-Karaoke - Chọn Bài Karaoke</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/css/controller.css" />
@@ -23,7 +23,7 @@
 
     <div class="header-actions">
       <button class="btn btn-dark" id="qrBtn" onclick="openQrModal()">📱 QR</button>
-      <button class="btn btn-dark pc-only admin-only" onclick="sendAction('TOGGLE_TV_SCREEN')">📺 Đảo TV</button>
+      <button class="btn btn-dark admin-only" id="toggleTvBtn" onclick="sendAction('TOGGLE_TV_SCREEN')">📺 Đảo TV</button>
       <button class="btn btn-dark admin-only" onclick="openSettingsModal()">⚙️</button>
       <button class="btn btn-gold" id="authBtn" onclick="openLoginModal()">🔒 Đăng nhập</button>
     </div>
@@ -109,10 +109,10 @@
     </div>
 
     <div class="dock-group">
-      <button class="dock-btn" id="muteBtn" style="min-width:52px;" onclick="sendAction('TOGGLE_MUTE')"><span>🔊</span>Tiếng</button>
-      <button class="dock-btn" style="min-width:46px;" onclick="changeVolume(-10)"><span>🔉</span>-10</button>
+      <button class="dock-btn dock-btn-sm" id="muteBtn" onclick="sendAction('TOGGLE_MUTE')"><span>🔊</span>Tiếng</button>
+      <button class="dock-btn dock-btn-xs" onclick="changeVolume(-10)"><span>🔉</span>-10</button>
       <div class="vol-display" id="volDisplay">85%</div>
-      <button class="dock-btn" style="min-width:46px;" onclick="changeVolume(10)"><span>🔊</span>+10</button>
+      <button class="dock-btn dock-btn-xs" onclick="changeVolume(10)"><span>🔊</span>+10</button>
     </div>
 
     <div class="lan-badge" onclick="openQrModal()" title="Bấm để xem mã QR kết nối điện thoại">
