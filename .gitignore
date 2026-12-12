@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.log
+.DS_Store
+Thumbs.db
+.env
+.env.*
+
+# External standalone binary (updated in-place via yt-dlp -U)
+yt-dlp.exe
+yt-dlp.exe.old
